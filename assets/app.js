@@ -418,7 +418,19 @@
     const panel = root.parentElement.querySelector(".panel");
     const phase = panel.querySelector(".phase"), bars = panel.querySelector(".bars");
     const LANE_COL = { Left: "#4cc9f0", Middle: "#ffd166", Right: "#ff6b6b" };
+    const LANE_RGB = { Left: "76,201,240", Middle: "255,209,102", Right: "255,107,107" };
     const MAXV = Math.max(6, ...Object.values(Q.lanes).map((d) => Math.max(d.gt, d.la, d.short)));
+    const F = Q.frame, G = Q.lane_geo, CAR_HALF = 2.4;
+
+    // lane frame (metres along / across the approach) -> anchor-frame pixels
+    function lanePt(sAlong, lat) {
+      const mx = F.c0[0] + F.u[0] * sAlong + F.left[0] * lat, my = F.c0[1] + F.u[1] * sAlong + F.left[1] * lat;
+      const M = F.M, w = M[2][0] * mx + M[2][1] * my + M[2][2];
+      return [(M[0][0] * mx + M[0][1] * my + M[0][2]) / w, (M[1][0] * mx + M[1][1] * my + M[1][2]) / w];
+    }
+    const a0 = lanePt(0, 0), a1 = lanePt(1, 0), LANE_ANG = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]);
+    const PXM = D.px_per_m;
+
     const laneEls = {};
     Q.lane_order.forEach(function (ln) {
       const d = Q.lanes[ln];
@@ -426,9 +438,11 @@
       el.className = "lane";
       el.innerHTML = '<div class="name"><b style="color:' + LANE_COL[ln] + '">&#9632;</b>&nbsp;' + ln + ' lane<span>manual ' + d.gt + "</span></div>" +
         '<div class="row"><div class="fill la" style="width:0"></div><div class="gt" style="left:' + (100 * d.gt / MAXV) + '%"></div><span class="val la-v">0</span></div>' +
-        '<div class="row"><div class="fill sz" style="width:0"></div><div class="gt" style="left:' + (100 * d.gt / MAXV) + '%"></div><span class="val sz-v">0</span></div>';
+        '<div class="row"><div class="fill sz" style="width:0"></div><div class="gt" style="left:' + (100 * d.gt / MAXV) + '%"></div><span class="val sz-v">0</span></div>' +
+        '<div class="ext"></div>';
       bars.appendChild(el);
-      laneEls[ln] = { la: el.querySelector(".fill.la"), sz: el.querySelector(".fill.sz"), laV: el.querySelector(".la-v"), szV: el.querySelector(".sz-v") };
+      laneEls[ln] = { la: el.querySelector(".fill.la"), sz: el.querySelector(".fill.sz"), laV: el.querySelector(".la-v"),
+                      szV: el.querySelector(".sz-v"), ext: el.querySelector(".ext") };
     });
     const byId = {};
     Q.tracks.forEach((t) => (byId[t.id] = t));
@@ -446,55 +460,107 @@
       }
       return null;
     }
+    function assignedAt(t) {
+      const out = {};
+      Q.lane_order.forEach((ln) => (out[ln] = []));
+      if (t >= Q.pre) stopped.forEach((v) => { if (v.la_lane && t >= Q.pre + v.t_gate) out[v.la_lane].push(v); });
+      return out;
+    }
+    function extent(list, ln) {
+      return list.length ? G[ln].s_stop - (Math.min(...list.map((v) => v.s)) - CAR_HALF) : 0;
+    }
 
     let lastKey = "";
-    function updateBars(t) {
+    function updatePanel(t, asg) {
       const green = t >= Q.pre;
-      const la = {}, sz = {};
-      Q.lane_order.forEach((ln) => { la[ln] = 0; sz[ln] = 0; });
-      if (green) {
-        stopped.forEach(function (v) {
-          if (v.la_lane && t >= Q.pre + v.t_gate) la[v.la_lane]++;
-          if (v.short_lane) sz[v.short_lane]++;
-        });
-      }
-      const key = JSON.stringify([la, sz, green]);
+      const sz = {};
+      Q.lane_order.forEach((ln) => (sz[ln] = 0));
+      if (green) stopped.forEach((v) => { if (v.short_lane) sz[v.short_lane]++; });
+      const key = JSON.stringify([Q.lane_order.map((ln) => asg[ln].length), sz, green]);
       if (key === lastKey) return;
       lastKey = key;
       phase.textContent = green ? "Green: following stopped vehicles" : "Red signal";
       phase.classList.toggle("green", green);
       Q.lane_order.forEach(function (ln) {
-        const e = laneEls[ln];
-        e.la.style.width = (100 * la[ln] / MAXV) + "%";
+        const e = laneEls[ln], n = asg[ln].length;
+        e.la.style.width = (100 * n / MAXV) + "%";
         e.sz.style.width = (100 * sz[ln] / MAXV) + "%";
-        e.laV.textContent = green ? la[ln] : "";
+        e.laV.textContent = green ? n : "";
         e.szV.textContent = green ? sz[ln] : "";
+        e.ext.textContent = n ? "Look-Ahead queue reaches " + extent(asg[ln], ln).toFixed(0) + " m from the stop line" : "";
       });
     }
 
+    function strip(s, ln, sFrom, sTo, lo, hi) {
+      const pts = [lanePt(sFrom, lo), lanePt(sTo, lo), lanePt(sTo, hi), lanePt(sFrom, hi)];
+      s.poly(pts);
+    }
+
     const stage = new Stage(root, {
-      view: { x: 0, y: 290, w: 800, h: 420 },
+      view: { x: 0, y: 280, w: 720, h: 360 },
       dur: Q.dur,
-      endHold: 4,
+      endHold: 5,
       clock: (t) => (t < Q.pre ? "−" + (Q.pre - t).toFixed(1) : "+" + (t - Q.pre).toFixed(1)) + " s",
       draw: function (s, t) {
-        const c = s.ctx, green = t >= Q.pre;
-        // stop-bar gate = short zone
-        s.poly(D.gates[Q.gate]);
-        c.fillStyle = green ? "rgba(154,165,177,0.35)" : "rgba(34,184,230,0.18)";
-        c.fill();
-        c.strokeStyle = green ? "rgba(220,226,232,0.95)" : "rgba(34,184,230,0.95)";
-        c.lineWidth = 1.6 * s.css;
-        c.stroke();
-        const gp = gateLabelPos(Q.gate);
-        s.label(green ? "short zone / stop-bar gate" : "stop-bar gate", gp[0], gp[1], { dx: -60, dy: 70, size: 11 });
-        // traffic
+        const c = s.ctx, green = t >= Q.pre, asg = assignedAt(t);
+        // lane strips up the approach and the stop line of each lane
+        Q.lane_order.forEach(function (ln) {
+          const g = G[ln];
+          strip(s, ln, g.s_stop, g.s_stop - 70, g.lo, g.hi);
+          c.fillStyle = "rgba(" + LANE_RGB[ln] + ",0.07)";
+          c.fill();
+          // queue band: stop line to the rear of the farthest vehicle assigned to this lane so far
+          if (asg[ln].length) {
+            strip(s, ln, g.s_stop, g.s_stop - extent(asg[ln], ln), g.lo + 0.15, g.hi - 0.15);
+            c.fillStyle = "rgba(" + LANE_RGB[ln] + ",0.30)";
+            c.fill();
+            c.strokeStyle = "rgba(" + LANE_RGB[ln] + ",0.95)";
+            c.lineWidth = 1.6 * s.css;
+            c.stroke();
+          }
+        });
+        // lane lines
+        c.setLineDash([7 * s.css, 6 * s.css]);
+        c.strokeStyle = "rgba(255,255,255,0.75)";
+        c.lineWidth = 1.2 * s.css;
+        const lats = [];
+        Q.lane_order.forEach((ln) => { lats.push(G[ln].lo, G[ln].hi); });
+        [...new Set(lats.map((x) => x.toFixed(2)))].map(Number).forEach(function (lat) {
+          const sStop = Math.max(...Q.lane_order.map((ln) => G[ln].s_stop));
+          const p = lanePt(sStop, lat), q = lanePt(sStop - 70, lat);
+          c.beginPath(); c.moveTo(s.sx(p[0]), s.sy(p[1])); c.lineTo(s.sx(q[0]), s.sy(q[1])); c.stroke();
+        });
+        c.setLineDash([]);
+        // stop lines
+        Q.lane_order.forEach(function (ln) {
+          const g = G[ln], p = lanePt(g.s_stop, g.lo), q = lanePt(g.s_stop, g.hi);
+          c.strokeStyle = "#ffffff";
+          c.lineWidth = 2.5 * s.css;
+          c.beginPath(); c.moveTo(s.sx(p[0]), s.sy(p[1])); c.lineTo(s.sx(q[0]), s.sy(q[1])); c.stroke();
+        });
+        // short zone outline (only for comparison)
+        if (green) {
+          s.poly(D.gates[Q.gate]);
+          c.setLineDash([3 * s.css, 3 * s.css]);
+          c.strokeStyle = "rgba(220,226,232,0.8)";
+          c.lineWidth = 1.2 * s.css;
+          c.stroke();
+          c.setLineDash([]);
+        }
+        // other traffic
         Q.tracks.forEach(function (tr) {
           if (stoppedIds.has(tr.id)) return;
           const p = at(tr, t, Q.hz);
-          if (p) s.box(p.x, p.y, p.a, tr.L, tr.W, "rgba(205,215,227,0.6)", "rgba(0,0,0,0.5)", 1);
+          if (p) s.box(p.x, p.y, p.a, tr.L, tr.W, "rgba(205,215,227,0.55)", "rgba(0,0,0,0.5)", 1);
         });
-        // stopped vehicles
+        // where each assigned vehicle stood at green onset, in its lane colour
+        Q.lane_order.forEach(function (ln) {
+          asg[ln].forEach(function (v) {
+            const p = lanePt(v.s, v.lat);
+            s.box(p[0], p[1], LANE_ANG, 4.8 * PXM, 2.0 * PXM, "rgba(" + LANE_RGB[ln] + ",0.35)", LANE_COL[ln], 1.5);
+          });
+        });
+        // the stopped vehicles themselves
         stopped.forEach(function (v) {
           const w = where(v, t);
           if (!w) return;
@@ -502,25 +568,21 @@
           const col = assigned ? LANE_COL[v.la_lane] : green ? "#ffffff" : "rgba(205,215,227,0.85)";
           s.box(w.p.x, w.p.y, w.p.a, w.tr.L, w.tr.W, col, "rgba(0,0,0,0.7)", 1.2);
           if (green) {
-            if (v.short) {
-              c.beginPath();
-              c.arc(s.sx(v.x), s.sy(v.y), 13 * s.css, 0, 2 * Math.PI);
-              c.strokeStyle = "rgba(220,226,232,0.9)";
-              c.setLineDash([3 * s.css, 3 * s.css]);
-              c.lineWidth = 1.5 * s.css;
-              c.stroke();
-              c.setLineDash([]);
-            }
-            const tag = assigned ? v.n + " → " + v.la_lane : String(v.n);
-            s.label(tag, w.p.x, w.p.y, { dx: -8, dy: -16, size: 11, bg: assigned ? LANE_COL[v.la_lane] : "#0b6bcb", color: assigned ? "#111" : "#fff" });
+            s.label(String(v.n), w.p.x, w.p.y, { dx: -6, dy: -15, size: 11, bg: assigned ? LANE_COL[v.la_lane] : "#0b6bcb", color: assigned ? "#111" : "#fff" });
           }
+        });
+        // per-lane tallies at the stop line
+        Q.lane_order.forEach(function (ln) {
+          const g = G[ln], n = asg[ln].length, p = lanePt(g.s_stop + 2.5, g.centre);
+          const txt = ln + (green ? ": " + n + (n ? " veh, " + extent(asg[ln], ln).toFixed(0) + " m" : "") : "");
+          s.label(txt, p[0], p[1], { size: 11, bg: "rgba(13,20,28,0.85)", color: LANE_COL[ln] });
         });
         if (!green) s.hud("Red: " + (Q.pre - t).toFixed(1) + " s to green onset", "#e5383b");
         else {
-          const done = stopped.filter((v) => v.la_lane && t >= Q.pre + v.t_gate).length;
-          s.hud("Green + " + (t - Q.pre).toFixed(1) + " s · " + stopped.length + " stopped at onset · " + done + " assigned at the gate", "#2fbf5b");
+          const done = Q.lane_order.reduce((k, ln) => k + asg[ln].length, 0);
+          s.hud("Green + " + (t - Q.pre).toFixed(1) + " s · " + done + " of " + stopped.length + " stopped vehicles assigned to a lane", "#2fbf5b");
         }
-        updateBars(t);
+        updatePanel(t, asg);
       },
     });
     return stage;

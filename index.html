@@ -107,8 +107,8 @@
 
 <section id="queue" class="demo wrap">
   <div class="demo-head">
-    <h2><span class="step">C</span> Lane queues with the Look-Ahead estimator</h2>
-    <p>At green onset, vehicles that have been stopped for the previous 1.5 s are marked. Look-Ahead follows each one for up to 30 s and assigns it to the lane in which it crosses the stop-bar gate. A short stop-bar zone, by contrast, sees only the vehicles already inside it.</p>
+    <h2><span class="step">C</span> Lane-by-lane queues with the Look-Ahead estimator</h2>
+    <p>At green onset, vehicles that have been stopped for the previous 1.5 s are marked. Look-Ahead follows each one for up to 30 s and assigns it to the lane in which it crosses the stop-bar gate, so each lane's queue builds up from the vehicles that leave it. A short stop-bar zone, by contrast, sees only the vehicles already inside it.</p>
   </div>
   <div class="demo-body">
     <div class="stage" data-demo="queue">
@@ -129,7 +129,7 @@
         <span><i class="sw sz"></i>Short stop-bar zone</span>
         <span><i class="sw gt"></i>Manual count</span>
       </div>
-      <p class="note">Numbered vehicles were stopped at green onset; a dashed ring marks those already inside the short zone. A vehicle takes its lane color when it crosses the stop-bar gate.</p>
+      <p class="note">Numbered vehicles were stopped at green onset. When one crosses the stop-bar gate it takes its lane's color, an outline marks where it stood at green, and that lane's shaded band extends from the stop line to the rear of its last vehicle. The dashed outline is the short stop-bar zone. Queue reach in metres is read from the vehicles' positions at green; the paper evaluates the vehicle counts.</p>
       <p class="note">Southbound approach, green onset at 19:13 of the spring recording. Over 140 manual lane counts, Look-Ahead's mean absolute error was 0.31&ndash;0.33 vehicles per lane at 5&ndash;30 fps tracking, against 1.32 for the short zone; 96% of its lane estimates were within one vehicle.</p>
     </aside>
   </div>
