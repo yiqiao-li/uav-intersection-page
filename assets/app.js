@@ -690,6 +690,27 @@
           c.textAlign = "left";
         });
         s.hud(LABEL[mode] + " · " + stopped + " stopped");
+        // legend (bottom left): solid = simulated vehicle, dashed = drone-observed position of the same vehicle
+        (function legend() {
+          const k = s.css, ghosts = mode === "replay" && ghostBox.checked;
+          const items = [["solid", "Simulated vehicle (SUMO)"]];
+          if (ghosts) items.push(["dashed", "Same vehicle as seen by the drone"]);
+          c.font = "600 " + 12 * k + "px system-ui, sans-serif";
+          const w = Math.max.apply(null, items.map((it) => c.measureText(it[1]).width)) + 46 * k;
+          const h = (10 + 20 * items.length) * k, x0 = 10 * k, y0 = s.canvas.height - h - 10 * k;
+          c.fillStyle = "rgba(13,20,28,0.85)";
+          roundRect(c, x0, y0, w, h, 6 * k);
+          c.fill();
+          items.forEach(function (it, i) {
+            const y = y0 + (15 + 20 * i) * k, bx = x0 + 10 * k;
+            roundRect(c, bx, y - 5 * k, 22 * k, 10 * k, 2 * k);
+            if (it[0] === "solid") { c.fillStyle = APPROACH_COLOR.EB; c.fill(); }
+            else { c.setLineDash([4 * k, 3 * k]); c.strokeStyle = "#fff"; c.lineWidth = 1.4 * k; c.stroke(); c.setLineDash([]); }
+            c.fillStyle = "#fff";
+            c.textBaseline = "middle";
+            c.fillText(it[1], bx + 30 * k, y + 0.5 * k);
+          });
+        })();
         drawTimeline(t);
       },
     });
