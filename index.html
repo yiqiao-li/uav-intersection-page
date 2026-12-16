@@ -21,6 +21,7 @@
       <a href="#conflict">Conflict flag</a>
       <a href="#queue">Lane queues</a>
       <a href="#signal">Signal &amp; simulation</a>
+      <a href="#signal-results">Old vs new timing</a>
       <a href="#results">Results</a>
     </nav>
   </div>
@@ -140,7 +141,7 @@
   <div class="demo-head">
     <p class="kicker-sm">Ongoing work &middot; not part of the manuscript</p>
     <h2><span class="step">D</span> From drone tracks to signal timing and a calibrated simulation</h2>
-    <p>The signal heads are not visible from the drone, so the signal state is read from the vehicles themselves: a group's green begins when its first stopped vehicle moves off. The flight's vehicles are then replayed in SUMO, each one entered where and when the drone first saw it, under the inferred signal. The same vehicles can be run again under a different timing plan.</p>
+    <p>The signal heads are not visible from the drone, so the signal state is read from the vehicles themselves: a group's green begins when its first stopped vehicle moves off. The flight's vehicles are then replayed in SUMO under the inferred signal ("as operated"), each timed to reach the point where the drone first saw it at the observed moment. The same vehicles are run again under the old and the new timing, both with actuated control.</p>
   </div>
   <div class="demo-body">
     <div class="stage" data-demo="signal">
@@ -154,18 +155,40 @@
     </div>
     <aside class="panel">
       <div class="mode" role="group" aria-label="Signal plan">
-        <button data-mode="replay" class="on">Observed signal</button><button data-mode="optimized">Optimized plan</button>
+        <button data-mode="replay" class="on">As operated</button><button data-mode="old">Old timing</button><button data-mode="new">New timing</button>
       </div>
       <label class="ghostlbl"><input type="checkbox" class="ghost" checked> Show drone positions (dashed)</label>
       <h4>Signal state by group</h4>
       <canvas class="timeline"></canvas>
       <dl class="readout">
         <dt>Cycle</dt><dd class="ro-cycle">&ndash;</dd>
-        <dt>Time loss, all 20 min</dt><dd class="ro-loss">&ndash;</dd>
+        <dt>Control delay, all 20 min</dt><dd class="ro-loss">&ndash;</dd>
       </dl>
       <p class="note sig-note"></p>
     </aside>
   </div>
+</section>
+
+<section id="signal-results" class="wrap sigres">
+  <p class="kicker-sm">Ongoing work &middot; not part of the manuscript</p>
+  <h2>Simulated performance: old timing vs new timing</h2>
+  <p class="lead-sm">The same 714 vehicles from the 20-minute flight, simulated under the old timing and the new timing, both as actuated control. Control delay is each vehicle's travel time minus its free-flow travel time over the same path; level of service (LOS) follows the HCM thresholds for signalized intersections. Each figure is the mean over ten simulation runs.</p>
+  <div class="stats sig-stats"></div>
+  <div class="sig-grid">
+    <div class="sig-card">
+      <h4>Control delay by approach <small>(s per vehicle)</small></h4>
+      <div class="legend"><span><i class="sw old"></i>Old timing</span><span><i class="sw new"></i>New timing</span></div>
+      <div class="pairbars"></div>
+    </div>
+    <div class="sig-card">
+      <h4>All measures by approach</h4>
+      <table class="tmc sig-table">
+        <thead><tr><th></th><th>Control delay (s)</th><th>LOS</th><th>Stopped delay (s)</th><th>Vehicles stopping</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="fine sig-fine"></p>
 </section>
 
 <section id="results" class="wrap results">

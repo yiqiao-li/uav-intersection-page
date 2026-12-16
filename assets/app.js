@@ -598,15 +598,16 @@
     const chart = panel.querySelector(".timeline"), tl = chart.getContext("2d");
     const btns = panel.querySelectorAll(".mode button"), ghostBox = panel.querySelector(".ghost");
     const LAMP = { G: "#2fbf5b", g: "#2fbf5b", y: "#f5b700", r: "#e5383b", s: "#e5383b" };
-    const LABEL = { replay: "Sim · observed signal", optimized: "Sim · optimized plan" };
+    const LABEL = { replay: "Sim · as operated", old: "Sim · old timing", new: "Sim · new timing" };
     let mode = "replay";
     btns.forEach(function (b) {
       b.addEventListener("click", function () {
         mode = b.dataset.mode;
         btns.forEach((x) => x.classList.toggle("on", x === b));
         ghostBox.disabled = mode !== "replay";
-        panel.querySelector(".ro-loss").textContent = G.modes[mode].time_loss_s.toFixed(1) + " s/veh";
-        panel.querySelector(".ro-cycle").textContent = mode === "replay" ? G.modes[mode].cycle_s.toFixed(1) + " s (actuated, mean)" : G.modes[mode].cycle_s.toFixed(0) + " s (fixed)";
+        panel.querySelector(".ro-loss").textContent = G.modes[mode].delay_s.toFixed(1) + " s/veh (LOS " + G.modes[mode].los + ")";
+        const cy = G.compare.cycle_s[mode];
+        panel.querySelector(".ro-cycle").textContent = mode === "replay" ? cy.toFixed(1) + " s (mean, as operated)" : cy.toFixed(0) + " s at maximum greens (actuated)";
         stage.render();
       });
     });
@@ -697,14 +698,63 @@
       "Inferred green onsets matched " + st.onsets_matched + " of " + st.onsets_total + " manually recorded onsets within 10 s (median error " +
       st.onset_median_err_s.toFixed(1) + " s). With the inferred signal replayed, " + st.same_green_pct + "% of the " + st.n_vehicles +
       " simulated vehicles cross their stop line in the same green as in the video (mean timing error " + st.stopline_mae_s.toFixed(1) +
-      " s). Filled boxes are simulated vehicles; dashed outlines are the drone's positions for the same vehicles. Pale green: left turn on a permissive green. " +
-      "Time loss is SUMO's mean over the whole flight (3 seeds); the optimized plan was tuned on the same 20 minutes of demand.";
+      " s). Filled boxes are simulated vehicles; dashed outlines (as operated) are the drone's positions for the same vehicles. Pale green: left turn on a permissive green. " +
+      "\u201cAs operated\u201d re-uses the exact greens these vehicles received, so it serves as the check against the video; the old and new timings are compared with each other below.";
     btns[0].click();
     return stage;
   }
 
+  // ---------- D results: old vs new timing (window.SIGNAL.compare) ----------
+  function setupSignalResults() {
+    const G = window.SIGNAL, root = document.getElementById("signal-results");
+    if (!G || !G.compare || !root) return;
+    const C = G.compare, O = C.overall.old, N = C.overall.new;
+    const pct = (a, b) => (100 * (b / a - 1));
+    const sgn = (x, d) => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d === undefined ? 0 : d);
+    function tile(title, a, b, unit, better, deltaTxt) {
+      const cls = better === null ? "" : better ? "down" : "up";
+      return "<div><b>" + a + " → " + b + unit + "</b><span>" + title + " <strong class='" + cls + "'>" + deltaTxt + "</strong></span></div>";
+    }
+    root.querySelector(".sig-stats").innerHTML =
+      tile("mean control delay per vehicle (LOS " + O.los + " → " + N.los + "),", O.delay_s.toFixed(1), N.delay_s.toFixed(1), " s",
+        C.diff.ci95[1] < 0 ? true : C.diff.ci95[0] > 0 ? false : null,
+        sgn(pct(O.delay_s, N.delay_s)) + "% (" + sgn(C.diff.delay_s, 1) + " s; 95% CI " + sgn(C.diff.ci95[0], 1) + " to " + sgn(C.diff.ci95[1], 1) + " s)") +
+      tile("mean stopped delay per vehicle,", O.stopped_delay_s.toFixed(1), N.stopped_delay_s.toFixed(1), " s", N.stopped_delay_s < O.stopped_delay_s, sgn(pct(O.stopped_delay_s, N.stopped_delay_s)) + "%") +
+      tile("vehicles that stop at least once,", O.stop_pct.toFixed(0), N.stop_pct.toFixed(0), "%", N.stop_pct < O.stop_pct, sgn(N.stop_pct - O.stop_pct) + " points") +
+      tile("cycle at maximum greens (actuated)", C.cycle_s.old.toFixed(0), C.cycle_s.new.toFixed(0), " s", null, "");
+    const appr = ["NB", "SB", "EB", "WB"].filter((a) => C.by_approach[a]);
+    const max = Math.max.apply(null, appr.map((a) => Math.max(C.by_approach[a].old.delay_s, C.by_approach[a].new.delay_s)));
+    root.querySelector(".pairbars").innerHTML = appr.map(function (a) {
+      const r = C.by_approach[a];
+      const bar = (k, cls) => "<div class='pb-bar'><i class='" + cls + "' style='width:" + (100 * r[k].delay_s / max * 0.8).toFixed(1) + "%'></i>" + r[k].delay_s.toFixed(1) + " (" + r[k].los + ")</div>";
+      return "<div class='pb-row'><b>" + a + "</b>" + bar("old", "old") + bar("new", "new") + "</div>";
+    }).join("");
+    root.querySelector(".sig-table tbody").innerHTML = appr.concat(["All"]).map(function (a) {
+      const r = a === "All" ? C.overall : C.by_approach[a];
+      const cell = (k, d, u, pts) => {
+        const o = r.old[k], n = r.new[k];
+        const ch = pts ? sgn(n - o) + " pts" : sgn(pct(o, n)) + "%";
+        return "<td>" + o.toFixed(d) + u + " → " + n.toFixed(d) + u + "<span class='chg'>" + ch + "</span></td>";
+      };
+      return "<tr" + (a === "All" ? " style='font-weight:700'" : "") + "><td>" + a + " <small>(" + r.old.n + ")</small></td>" +
+        cell("delay_s", 1, "") + "<td>" + r.old.los + " → " + r.new.los + "</td>" + cell("stopped_delay_s", 1, "") + cell("stop_pct", 0, "%", true) + "</tr>";
+    }).join("");
+    const verdict = C.diff.ci95[0] > 0 || C.diff.ci95[1] < 0 ? "" :
+      "<strong>The difference in control delay is within the run-to-run variation of the simulation: its 95% confidence interval (" +
+      sgn(C.diff.ci95[0], 1) + " to " + sgn(C.diff.ci95[1], 1) + " s per vehicle) includes zero, so the new timing is not clearly better at this demand.</strong> ";
+    root.querySelector(".sig-fine").innerHTML = verdict +
+      "Old timing: the observed signal's settings, with each group's maximum green estimated as the " + Math.round(100 * C.max_green_quantile) +
+      "th percentile of its observed greens. New timing: maximum greens from a simulation search over cycle length and split (Webster splits, observed phase order). " +
+      "Both are actuated: a green ends early after 3 s without a vehicle at its detectors (7-s minimum green). Stopped delay is time spent below 0.1 m/s. " +
+      "For reference, the signal as operated gives " + C.overall.replay.delay_s.toFixed(1) + " s/veh; the old timing run as a fixed-time plan " + C.old_fixed_delay_s.toFixed(1) +
+      " s/veh; Webster's fixed-time plan (" + C.webster.cycle_s.toFixed(0) + " s) " + C.webster.delay_s.toFixed(1) + " s/veh. " +
+      "The plan search scored candidates on 3 simulation seeds; the comparison above uses " + C.diff.n_seeds + " other seeds, the same for both timings (paired), so picking the best candidate does not flatter the result. " +
+      "The timing was still searched and tested on the same 20 minutes of a single flight, and pedestrians are not modelled, so these are simulated estimates, not field results.";
+  }
+
   function start() {
     stages.push(setupCounting(), setupConflict(), setupQueue());
+    setupSignalResults();
     const sig = setupSignal();
     if (sig) stages.push(sig);
     stages.forEach((s) => s.render());

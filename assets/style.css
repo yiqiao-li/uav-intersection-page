@@ -138,3 +138,22 @@ sub, sup { line-height: 0; }
 .mode button.on { background: #13253a; color: #fff; }
 .ghostlbl { display: block; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
 .timeline { width: 100%; display: block; }
+
+.sigres { padding-top: 8px; }
+.lead-sm { color: var(--muted); max-width: 820px; margin: 0 0 16px; }
+.sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.sig-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.sig-card h4 { font-size: 14px; margin: 0 0 8px; }
+.sig-card h4 small { font-weight: 400; color: var(--muted); }
+.sw.old { background: #257de0; } .sw.new { background: #f47230; }
+.pairbars { margin-top: 10px; }
+.pb-row { display: grid; grid-template-columns: 36px 1fr; gap: 4px 10px; align-items: center; margin: 0 0 10px; }
+.pb-row b { font-size: 13px; grid-row: span 2; }
+.pb-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text, #191919); }
+.pb-bar i { display: block; height: 10px; border-radius: 0 4px 4px 0; }
+.pb-bar i.old { background: #257de0; } .pb-bar i.new { background: #f47230; }
+.sig-table td, .sig-table th { text-align: right; }
+.sig-table td:first-child, .sig-table th:first-child { text-align: left; }
+.sig-table .chg { display: block; font-size: 11px; color: var(--muted); }
+.sig-stats .up { color: #a3191c; } .sig-stats .down { color: #1b6e34; }
+@media (max-width: 860px) { .sig-grid { grid-template-columns: 1fr; } }
