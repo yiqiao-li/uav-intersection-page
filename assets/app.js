@@ -1,0 +1,535 @@
+/* Animations for the project page. Data: window.DEMO (assets/demo_data.js), anchor-frame pixels at half resolution. */
+(function () {
+  "use strict";
+  const D = window.DEMO;
+  const BG = new Image();
+  BG.src = window.BG_SRC || "assets/background.jpg";
+
+  const APPROACH_COLOR = { NB: "#ff6b6b", SB: "#c77dff", EB: "#2ec4b6", WB: "#ffd166" };
+  const UNKNOWN = "#cfd8e3";
+  const IN_COL = "34,184,230", OUT_COL = "245,165,36";
+  const REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const TURN = { L: "Left", T: "Through", R: "Right" };
+
+  // ---------- helpers ----------
+  function lerpAngle(a, b, f) {
+    let d = b - a;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    return a + d * f;
+  }
+  function at(track, t, hz) {
+    const p = track.p, n = p.length / 3, k = t * hz - track.k0;
+    if (k < 0 || k > n - 1) return null;
+    const i = Math.min(Math.floor(k), n - 2), f = n > 1 ? k - i : 0, j = 3 * i;
+    if (n === 1) return { x: p[0], y: p[1], a: p[2] };
+    return { x: p[j] + (p[j + 3] - p[j]) * f, y: p[j + 1] + (p[j + 4] - p[j + 1]) * f, a: lerpAngle(p[j + 2], p[j + 5], f) };
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function fmtClock(s) {
+    const m = Math.floor(s / 60), r = Math.floor(s % 60);
+    return m + ":" + String(r).padStart(2, "0");
+  }
+
+  // ---------- Stage: canvas, view transform, playback ----------
+  function Stage(root, opts) {
+    this.root = root;
+    this.canvas = root.querySelector("canvas");
+    this.ctx = this.canvas.getContext("2d");
+    this.view = opts.view;
+    this.dur = opts.dur;
+    this.draw = opts.draw;
+    this.onSeek = opts.onSeek || function () {};
+    this.clockFmt = opts.clock || function (t) { return t.toFixed(1) + " s"; };
+    this.t = 0;
+    this.playing = !REDUCED;
+    this.visible = false;
+    this.endHold = opts.endHold || 2.5;
+    this.held = 0;
+    this.btn = root.querySelector(".play");
+    this.scrub = root.querySelector(".scrub");
+    this.clockEl = root.querySelector(".clock");
+    this.speedEl = root.querySelector(".speed");
+    const self = this;
+    this.btn.addEventListener("click", function () { self.playing = !self.playing; self.syncBtn(); });
+    this.scrub.addEventListener("input", function () {
+      self.t = (self.scrub.value / 1000) * self.dur;
+      self.held = 0;
+      self.onSeek(self.t);
+      self.render();
+    });
+    this.resize();
+    window.addEventListener("resize", function () { self.resize(); self.render(); });
+    new IntersectionObserver(function (es) { self.visible = es[0].isIntersecting; }, { threshold: 0.15 }).observe(root);
+    this.syncBtn();
+  }
+  Stage.prototype.syncBtn = function () {
+    this.btn.innerHTML = this.playing ? "&#10074;&#10074;" : "&#9654;";
+  };
+  Stage.prototype.resize = function () {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this.canvas.clientWidth || this.root.clientWidth;
+    const h = Math.round(w * this.view.h / this.view.w);
+    this.canvas.style.height = h + "px";
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.k = this.canvas.width / this.view.w;     // screen px per data px
+    this.css = this.canvas.width / w;             // device px per CSS px
+  };
+  Stage.prototype.sx = function (x) { return (x - this.view.x) * this.k; };
+  Stage.prototype.sy = function (y) { return (y - this.view.y) * this.k; };
+  Stage.prototype.tick = function (dt) {
+    if (!this.playing || !this.visible) return;
+    if (this.t >= this.dur) {
+      this.held += dt;
+      if (this.held > this.endHold) { this.t = 0; this.held = 0; this.onSeek(0); }
+    } else {
+      this.t = Math.min(this.dur, this.t + dt * parseFloat(this.speedEl.value));
+    }
+    this.render();
+  };
+  Stage.prototype.render = function () {
+    const c = this.ctx, v = this.view;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = "#0d141c";
+    c.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    if (BG.complete && BG.naturalWidth) {
+      c.drawImage(BG, v.x, v.y, v.w, v.h, 0, 0, this.canvas.width, this.canvas.height);
+      c.fillStyle = "rgba(8,14,22,0.28)";
+      c.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+    this.draw(this, this.t);
+    this.scrub.value = Math.round((this.t / this.dur) * 1000);
+    this.clockEl.textContent = this.clockFmt(this.t);
+  };
+  Stage.prototype.poly = function (pts) {
+    const c = this.ctx;
+    c.beginPath();
+    pts.forEach((p, i) => (i ? c.lineTo(this.sx(p[0]), this.sy(p[1])) : c.moveTo(this.sx(p[0]), this.sy(p[1]))));
+    c.closePath();
+  };
+  Stage.prototype.box = function (x, y, a, L, W, fill, stroke, lw) {
+    const c = this.ctx, k = this.k;
+    c.save();
+    c.translate(this.sx(x), this.sy(y));
+    c.rotate(a);
+    roundRect(c, -L * k / 2, -W * k / 2, L * k, W * k, Math.min(W * k * 0.25, 4 * this.css));
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = (lw || 1.5) * this.css; c.stroke(); }
+    // windshield tick shows the heading
+    if (fill) {
+      c.fillStyle = "rgba(0,0,0,0.35)";
+      c.fillRect(L * k * 0.18, -W * k * 0.38, L * k * 0.1, W * k * 0.76);
+    }
+    c.restore();
+  };
+  Stage.prototype.label = function (text, x, y, opt) {
+    const c = this.ctx, s = this.css;
+    opt = opt || {};
+    c.font = (opt.weight || 600) + " " + (opt.size || 12) * s + "px system-ui, sans-serif";
+    const w = c.measureText(text).width, pad = 4 * s, h = (opt.size || 12) * s + 2 * pad;
+    let X = this.sx(x) + (opt.dx || 0) * s, Y = this.sy(y) + (opt.dy || 0) * s;
+    if (opt.center) X -= w / 2 + pad;
+    c.fillStyle = opt.bg || "rgba(13,20,28,0.82)";
+    roundRect(c, X, Y - h / 2, w + 2 * pad, h, 4 * s);
+    c.fill();
+    c.fillStyle = opt.color || "#fff";
+    c.textBaseline = "middle";
+    c.fillText(text, X + pad, Y + 0.5 * s);
+  };
+  Stage.prototype.hud = function (text, color) {
+    const c = this.ctx, s = this.css;
+    c.font = "600 " + 13 * s + "px system-ui, sans-serif";
+    const w = c.measureText(text).width;
+    c.fillStyle = "rgba(13,20,28,0.85)";
+    roundRect(c, 10 * s, 10 * s, w + (color ? 34 : 20) * s, 28 * s, 6 * s);
+    c.fill();
+    let x = 20 * s;
+    if (color) {
+      c.fillStyle = color;
+      c.beginPath(); c.arc(x + 5 * s, 24 * s, 6 * s, 0, 2 * Math.PI); c.fill();
+      x += 16 * s;
+    }
+    c.fillStyle = "#fff";
+    c.textBaseline = "middle";
+    c.fillText(text, x, 24.5 * s);
+  };
+
+  const stages = [];
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    stages.forEach((s) => s.tick(dt));
+    requestAnimationFrame(loop);
+  }
+
+  function gateLabelPos(g) {
+    const pts = D.gates[g];
+    return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  }
+
+  // ---------- A. turning counts ----------
+  function setupCounting() {
+    const C = D.counting, root = document.querySelector('[data-demo="counting"]');
+    const panel = root.parentElement.querySelector(".panel");
+    const tbody = panel.querySelector(".tmc tbody"), log = panel.querySelector(".log");
+    const cells = {};
+    ["NB", "SB", "EB", "WB"].forEach(function (a) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = '<td><i class="dot" style="background:' + APPROACH_COLOR[a] + '"></i>' + a + "</td>" +
+        '<td data-m="' + a + '_L">0</td><td data-m="' + a + '_T">0</td><td data-m="' + a + '_R">0</td><td class="total" data-a="' + a + '">0</td>';
+      tbody.appendChild(tr);
+      ["L", "T", "R"].forEach((m) => (cells[a + "_" + m] = tr.querySelector('[data-m="' + a + "_" + m + '"]')));
+      cells[a] = tr.querySelector('[data-a="' + a + '"]');
+    });
+    const byId = {};
+    C.tracks.forEach((t) => (byId[t.id] = t));
+    let shown = 0;
+    const gateHit = {};
+
+    function setCounts(t, flash) {
+      const n = C.events.filter((e) => e.t <= t).length;
+      if (n === shown) return;
+      const counts = {};
+      C.events.slice(0, n).forEach((e) => (counts[e.mv] = (counts[e.mv] || 0) + 1));
+      Object.keys(cells).forEach(function (k) {
+        if (k.length === 2) {
+          cells[k].textContent = ["L", "T", "R"].reduce((s, m) => s + (counts[k + "_" + m] || 0), 0);
+        } else {
+          cells[k].textContent = counts[k] || 0;
+        }
+      });
+      if (flash && n > shown) {
+        C.events.slice(shown, n).forEach(function (e) {
+          const cell = cells[e.mv];
+          cell.classList.add("hit");
+          setTimeout(() => cell.classList.remove("hit"), 60);
+          const li = document.createElement("li");
+          li.innerHTML = "<b style='color:" + APPROACH_COLOR[e.mv.slice(0, 2)] + "'>" + e.mv.slice(0, 2) + " " +
+            TURN[e.mv[3]] + "</b><span>" + fmtClock(C.t0 + e.t) + "</span>";
+          log.prepend(li);
+          while (log.children.length > 5) log.removeChild(log.lastChild);
+          gateHit[e.id] = e.t;
+        });
+      }
+      if (!flash) log.innerHTML = "";
+      shown = n;
+    }
+
+    const stage = new Stage(root, {
+      view: { x: 0, y: 0, w: 1920, h: 1080 },
+      dur: C.dur,
+      clock: (t) => fmtClock(C.t0 + t),
+      onSeek: function (t) { shown = -1; setCounts(t, false); },
+      draw: function (s, t) {
+        const c = s.ctx;
+        // gates
+        Object.keys(D.gates).forEach(function (g) {
+          if (g === "CENTRAL_CONFLICT_ZONE") return;
+          const col = g.endsWith("_IN") ? IN_COL : OUT_COL;
+          s.poly(D.gates[g]);
+          c.fillStyle = "rgba(" + col + ",0.20)";
+          c.fill();
+          c.strokeStyle = "rgba(" + col + ",0.95)";
+          c.lineWidth = 1.6 * s.css;
+          c.stroke();
+        });
+        // vehicles and trails
+        const active = [];
+        C.tracks.forEach(function (tr) {
+          const p = at(tr, t, C.hz);
+          if (!p) return;
+          const col = tr.mv ? APPROACH_COLOR[tr.mv.slice(0, 2)] : UNKNOWN;
+          c.beginPath();
+          for (let q = Math.max(0, t - 2); q <= t; q += 0.2) {
+            const r = at(tr, q, C.hz);
+            if (r) c.lineTo(s.sx(r.x), s.sy(r.y));
+          }
+          c.strokeStyle = col + "66";
+          c.lineWidth = 2 * s.css;
+          c.stroke();
+          s.box(p.x, p.y, p.a, tr.L, tr.W, col, "rgba(0,0,0,0.6)", 1);
+          active.push([tr, p]);
+        });
+        // count pop-ups
+        active.forEach(function ([tr, p]) {
+          const th = gateHit[tr.id];
+          if (th !== undefined && t - th < 1.6 && t >= th) {
+            s.label("+1 " + tr.mv.replace("_", " "), p.x, p.y, { dx: 10, dy: -14, bg: APPROACH_COLOR[tr.mv.slice(0, 2)], color: "#111" });
+          }
+        });
+        Object.keys(D.gates).forEach(function (g) {
+          if (g === "CENTRAL_CONFLICT_ZONE") return;
+          const q = gateLabelPos(g), isIn = g.endsWith("_IN");
+          const name = isIn ? g.slice(0, 2) + " in" : g.split("_")[0].charAt(0) + g.split("_")[0].slice(1).toLowerCase() + " out";
+          s.label(name, q[0], q[1], { center: true, size: 10, color: isIn ? "#bfeeff" : "#ffe3b0" });
+        });
+        setCounts(t, true);
+      },
+    });
+    return stage;
+  }
+
+  // ---------- B. conflict flag ----------
+  function setupConflict() {
+    const K = D.conflict, M = K.meta, root = document.querySelector('[data-demo="conflict"]');
+    const panel = root.parentElement.querySelector(".panel");
+    const flag = panel.querySelector(".flag"), flagText = panel.querySelector(".flag-text");
+    const chart = panel.querySelector(".chart"), cc = chart.getContext("2d");
+    const roTtc = panel.querySelector(".ro-ttc"), roDrac = panel.querySelector(".ro-drac");
+    panel.querySelector(".ro-mv").textContent = mvName(M.mv_other) + " × " + mvName(M.mv_subject);
+    const pair = [M.subject, M.other].map(String);
+    const colOf = {};
+    colOf[M.subject] = APPROACH_COLOR[M.mv_subject.slice(0, 2)];
+    colOf[M.other] = APPROACH_COLOR[M.mv_other.slice(0, 2)];
+    const series = K.series;
+    const tFirstFlag = (series.find((r) => r.ttc < 1.5) || {}).t;
+
+    function mvName(m) { return m.slice(0, 2) + " " + TURN[m[3]].toLowerCase(); }
+    function rowAt(t) {
+      let r = null;
+      for (const x of series) { if (x.t <= t + 1e-6) r = x; else break; }
+      return r && t - r.t < 0.15 ? r : null;
+    }
+
+    function drawChart(t) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = chart.clientWidth, H = chart.clientHeight;
+      chart.width = W * dpr; chart.height = H * dpr;
+      cc.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cc.clearRect(0, 0, W, H);
+      const l = 30, r = 8, top = 8, b = 20, ymax = 5;
+      const X = (x) => l + (x / M.dur) * (W - l - r), Y = (y) => top + (1 - Math.min(y, ymax) / ymax) * (H - top - b);
+      cc.font = "11px system-ui, sans-serif";
+      cc.fillStyle = "#5a6776";
+      cc.strokeStyle = "#e3e8ee";
+      cc.lineWidth = 1;
+      [0, 1, 2, 3, 4, 5].forEach(function (y) {
+        cc.beginPath(); cc.moveTo(l, Y(y)); cc.lineTo(W - r, Y(y)); cc.stroke();
+        cc.fillText(y + " s", 2, Y(y) + 4);
+      });
+      cc.setLineDash([4, 3]);
+      cc.strokeStyle = "#e5383b";
+      cc.beginPath(); cc.moveTo(l, Y(1.5)); cc.lineTo(W - r, Y(1.5)); cc.stroke();
+      cc.setLineDash([]);
+      cc.fillStyle = "#e5383b";
+      cc.fillText("1.5 s flag", W - r - 56, Y(1.5) - 4);
+      cc.strokeStyle = "#0b6bcb";
+      cc.lineWidth = 2;
+      cc.beginPath();
+      let started = false;
+      series.forEach(function (x) {
+        if (x.t > t) return;
+        if (!started) { cc.moveTo(X(x.t), Y(x.ttc)); started = true; } else cc.lineTo(X(x.t), Y(x.ttc));
+      });
+      cc.stroke();
+      cc.strokeStyle = "#16202b";
+      cc.lineWidth = 1;
+      cc.beginPath(); cc.moveTo(X(t), top); cc.lineTo(X(t), H - b); cc.stroke();
+      cc.fillStyle = "#5a6776";
+      cc.fillText("time (s)", W - r - 44, H - 5);
+    }
+
+    const stage = new Stage(root, {
+      view: { x: 380, y: 215, w: 760, h: 475 },
+      dur: M.dur,
+      endHold: 3,
+      draw: function (s, t) {
+        const c = s.ctx;
+        s.poly(D.gates.CENTRAL_CONFLICT_ZONE);
+        c.setLineDash([6 * s.css, 5 * s.css]);
+        c.strokeStyle = "rgba(255,80,80,0.75)";
+        c.lineWidth = 1.5 * s.css;
+        c.stroke();
+        c.setLineDash([]);
+        const row = rowAt(t);
+        const flagged = tFirstFlag !== undefined && t >= tFirstFlag;
+        const pos = {};
+        K.tracks.forEach(function (tr) {
+          const p = at(tr, t, M.hz);
+          if (!p) return;
+          const key = String(tr.id);
+          if (pair.indexOf(key) < 0) {
+            s.box(p.x, p.y, p.a, tr.L, tr.W, "rgba(205,215,227,0.55)", "rgba(0,0,0,0.4)", 1);
+          } else {
+            pos[key] = [p, tr];
+          }
+        });
+        // prediction to contact
+        if (row && row.pred) {
+          pair.forEach(function (id) {
+            const pr = row.pred[id], cur = pos[id];
+            if (!pr || !cur) return;
+            c.setLineDash([5 * s.css, 4 * s.css]);
+            c.strokeStyle = colOf[id];
+            c.lineWidth = 1.8 * s.css;
+            c.beginPath(); c.moveTo(s.sx(cur[0].x), s.sy(cur[0].y)); c.lineTo(s.sx(pr[0]), s.sy(pr[1])); c.stroke();
+            c.setLineDash([]);
+            s.box(pr[0], pr[1], pr[2], cur[1].L, cur[1].W, null, colOf[id], 2);
+          });
+          const a = row.pred[pair[0]], b = row.pred[pair[1]];
+          if (a && b) {
+            const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+            const hot = row.ttc < 1.5;
+            c.beginPath();
+            c.arc(s.sx(mx), s.sy(my), (8 + 4 * Math.sin(t * 12)) * s.css, 0, 2 * Math.PI);
+            c.strokeStyle = hot ? "#ff4d4f" : "#ffffff";
+            c.lineWidth = 2 * s.css;
+            c.stroke();
+            s.label("contact in " + row.ttc.toFixed(2) + " s", mx, my, { dx: -80, dy: 38, bg: hot ? "#e5383b" : "rgba(13,20,28,0.85)" });
+          }
+        }
+        pair.forEach(function (id) {
+          const cur = pos[id];
+          if (!cur) return;
+          const p = cur[0];
+          if (flagged) s.box(p.x, p.y, p.a, cur[1].L + 3, cur[1].W + 3, null, "#ff4d4f", 2.5);
+          s.box(p.x, p.y, p.a, cur[1].L, cur[1].W, colOf[id], "rgba(0,0,0,0.7)", 1.2);
+          const mv = id === String(M.subject) ? M.mv_subject : M.mv_other;
+          s.label(mvName(mv), p.x, p.y, { dx: 12, dy: -18, bg: colOf[id], color: "#111" });
+        });
+        if (flagged) s.hud("Flagged: " + M.type + ", " + mvName(M.mv_other) + " × " + mvName(M.mv_subject), "#ff4d4f");
+        else s.hud("Screening all vehicle pairs, 10 times per second");
+        // panel
+        flag.hidden = !flagged;
+        flagText.textContent = M.type.charAt(0).toUpperCase() + M.type.slice(1) + " · " + mvName(M.mv_other) + " × " +
+          mvName(M.mv_subject) + " · min TTC₂D " + M.min_ttc.toFixed(2) + " s";
+        roTtc.textContent = row ? row.ttc.toFixed(2) + " s" : (t > M.t_min ? "not closing" : "> 5 s");
+        roDrac.textContent = row ? row.drac.toFixed(1) + " m/s²" : "–";
+        drawChart(t);
+      },
+    });
+    window.addEventListener("resize", () => drawChart(stage.t));
+    return stage;
+  }
+
+  // ---------- C. lane queues ----------
+  function setupQueue() {
+    const Q = D.queue, root = document.querySelector('[data-demo="queue"]');
+    const panel = root.parentElement.querySelector(".panel");
+    const phase = panel.querySelector(".phase"), bars = panel.querySelector(".bars");
+    const LANE_COL = { Left: "#4cc9f0", Middle: "#ffd166", Right: "#ff6b6b" };
+    const MAXV = Math.max(6, ...Object.values(Q.lanes).map((d) => Math.max(d.gt, d.la, d.short)));
+    const laneEls = {};
+    Q.lane_order.forEach(function (ln) {
+      const d = Q.lanes[ln];
+      const el = document.createElement("div");
+      el.className = "lane";
+      el.innerHTML = '<div class="name"><b style="color:' + LANE_COL[ln] + '">&#9632;</b>&nbsp;' + ln + ' lane<span>manual ' + d.gt + "</span></div>" +
+        '<div class="row"><div class="fill la" style="width:0"></div><div class="gt" style="left:' + (100 * d.gt / MAXV) + '%"></div><span class="val la-v">0</span></div>' +
+        '<div class="row"><div class="fill sz" style="width:0"></div><div class="gt" style="left:' + (100 * d.gt / MAXV) + '%"></div><span class="val sz-v">0</span></div>';
+      bars.appendChild(el);
+      laneEls[ln] = { la: el.querySelector(".fill.la"), sz: el.querySelector(".fill.sz"), laV: el.querySelector(".la-v"), szV: el.querySelector(".sz-v") };
+    });
+    const byId = {};
+    Q.tracks.forEach((t) => (byId[t.id] = t));
+    const stopped = Q.stopped.slice().sort((a, b) => (a.t_gate ?? 99) - (b.t_gate ?? 99));
+    stopped.forEach((v, i) => (v.n = i + 1));
+    const stoppedIds = new Set();
+    stopped.forEach((v) => v.ids.forEach((id) => stoppedIds.add(id)));
+
+    function where(v, t) {
+      for (const id of v.ids) {
+        const tr = byId[id];
+        if (!tr) continue;
+        const p = at(tr, t, Q.hz);
+        if (p) return { p: p, tr: tr };
+      }
+      return null;
+    }
+
+    let lastKey = "";
+    function updateBars(t) {
+      const green = t >= Q.pre;
+      const la = {}, sz = {};
+      Q.lane_order.forEach((ln) => { la[ln] = 0; sz[ln] = 0; });
+      if (green) {
+        stopped.forEach(function (v) {
+          if (v.la_lane && t >= Q.pre + v.t_gate) la[v.la_lane]++;
+          if (v.short_lane) sz[v.short_lane]++;
+        });
+      }
+      const key = JSON.stringify([la, sz, green]);
+      if (key === lastKey) return;
+      lastKey = key;
+      phase.textContent = green ? "Green: following stopped vehicles" : "Red signal";
+      phase.classList.toggle("green", green);
+      Q.lane_order.forEach(function (ln) {
+        const e = laneEls[ln];
+        e.la.style.width = (100 * la[ln] / MAXV) + "%";
+        e.sz.style.width = (100 * sz[ln] / MAXV) + "%";
+        e.laV.textContent = green ? la[ln] : "";
+        e.szV.textContent = green ? sz[ln] : "";
+      });
+    }
+
+    const stage = new Stage(root, {
+      view: { x: 0, y: 290, w: 800, h: 420 },
+      dur: Q.dur,
+      endHold: 4,
+      clock: (t) => (t < Q.pre ? "−" + (Q.pre - t).toFixed(1) : "+" + (t - Q.pre).toFixed(1)) + " s",
+      draw: function (s, t) {
+        const c = s.ctx, green = t >= Q.pre;
+        // stop-bar gate = short zone
+        s.poly(D.gates[Q.gate]);
+        c.fillStyle = green ? "rgba(154,165,177,0.35)" : "rgba(34,184,230,0.18)";
+        c.fill();
+        c.strokeStyle = green ? "rgba(220,226,232,0.95)" : "rgba(34,184,230,0.95)";
+        c.lineWidth = 1.6 * s.css;
+        c.stroke();
+        const gp = gateLabelPos(Q.gate);
+        s.label(green ? "short zone / stop-bar gate" : "stop-bar gate", gp[0], gp[1], { dx: -60, dy: 70, size: 11 });
+        // traffic
+        Q.tracks.forEach(function (tr) {
+          if (stoppedIds.has(tr.id)) return;
+          const p = at(tr, t, Q.hz);
+          if (p) s.box(p.x, p.y, p.a, tr.L, tr.W, "rgba(205,215,227,0.6)", "rgba(0,0,0,0.5)", 1);
+        });
+        // stopped vehicles
+        stopped.forEach(function (v) {
+          const w = where(v, t);
+          if (!w) return;
+          const assigned = green && v.la_lane && t >= Q.pre + v.t_gate;
+          const col = assigned ? LANE_COL[v.la_lane] : green ? "#ffffff" : "rgba(205,215,227,0.85)";
+          s.box(w.p.x, w.p.y, w.p.a, w.tr.L, w.tr.W, col, "rgba(0,0,0,0.7)", 1.2);
+          if (green) {
+            if (v.short) {
+              c.beginPath();
+              c.arc(s.sx(v.x), s.sy(v.y), 13 * s.css, 0, 2 * Math.PI);
+              c.strokeStyle = "rgba(220,226,232,0.9)";
+              c.setLineDash([3 * s.css, 3 * s.css]);
+              c.lineWidth = 1.5 * s.css;
+              c.stroke();
+              c.setLineDash([]);
+            }
+            const tag = assigned ? v.n + " → " + v.la_lane : String(v.n);
+            s.label(tag, w.p.x, w.p.y, { dx: -8, dy: -16, size: 11, bg: assigned ? LANE_COL[v.la_lane] : "#0b6bcb", color: assigned ? "#111" : "#fff" });
+          }
+        });
+        if (!green) s.hud("Red: " + (Q.pre - t).toFixed(1) + " s to green onset", "#e5383b");
+        else {
+          const done = stopped.filter((v) => v.la_lane && t >= Q.pre + v.t_gate).length;
+          s.hud("Green + " + (t - Q.pre).toFixed(1) + " s · " + stopped.length + " stopped at onset · " + done + " assigned at the gate", "#2fbf5b");
+        }
+        updateBars(t);
+      },
+    });
+    return stage;
+  }
+
+  function start() {
+    stages.push(setupCounting(), setupConflict(), setupQueue());
+    stages.forEach((s) => s.render());
+    requestAnimationFrame(loop);
+  }
+  if (BG.complete) start(); else { BG.onload = start; BG.onerror = start; }
+})();

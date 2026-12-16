@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On-Demand UAV Monitoring at Signalized Intersections</title>
+<meta name="description" content="One UAV trajectory workflow for turning-movement counts, lane queue estimation and proactive safety assessment at a signalized intersection.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Manuscript under review</p>
+    <h1>On-Demand UAV Monitoring at Signalized Intersections with Lane Queue Estimation and Proactive Safety Assessment</h1>
+    <p class="authors">Faed Ahmed Arnob<sup>1</sup>, Yiqiao Li<sup>2</sup>, Abolfazl Karimpour<sup>3</sup>, Salsabil Salah<sup>1</sup>, Vito Valenzano<sup>3</sup></p>
+    <p class="affil"><sup>1</sup>Dept. of Civil Engineering, The City College of New York &nbsp;·&nbsp; <sup>2</sup>Dept. of Civil Engineering and Computer Science Program, The City University of New York &nbsp;·&nbsp; <sup>3</sup>Dept. of Civil and Mechanical Engineering, SUNY Polytechnic Institute</p>
+    <p class="lede">One trajectory workflow, run on a 13&ndash;20 minute UAV video, produces turning-movement counts, lane queues and a safety screen at a signalized intersection. The animations below replay archived vehicle tracks from the spring flight in Utica, New York.</p>
+    <nav class="jump">
+      <a href="#counting">Turning counts</a>
+      <a href="#conflict">Conflict flag</a>
+      <a href="#queue">Lane queues</a>
+      <a href="#results">Results</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="wrap contrib">
+  <div class="card">
+    <span class="num">1</span>
+    <h3>One workflow, two seasons</h3>
+    <p>Detection, tracking, drift correction and a metric calibration feed counts, queues and safety screening from one short survey, applied in spring and winter.</p>
+  </div>
+  <div class="card">
+    <span class="num">2</span>
+    <h3>Look-Ahead queue estimator</h3>
+    <p>Vehicles stopped at green onset are assigned to lanes where they cross the turning-count gates, so no queue zones need to be drawn along each approach.</p>
+  </div>
+  <div class="card">
+    <span class="num">3</span>
+    <h3>Typed interactions across the view</h3>
+    <p>Candidate interactions are mapped over the whole calibrated view and typed by conflict type and, when both movements are known, by movement pair.</p>
+  </div>
+</section>
+
+<section id="counting" class="demo wrap">
+  <div class="demo-head">
+    <h2><span class="step">A</span> Turning-movement counts from virtual gates</h2>
+    <p>Each approach has an entry gate at the stop bar (blue) and an exit gate (amber). A vehicle's movement is set by the entry gate it crosses first and the exit gate it reaches next, and it is counted when it reaches the exit gate.</p>
+  </div>
+  <div class="demo-body">
+    <div class="stage" data-demo="counting">
+      <canvas></canvas>
+      <div class="controls">
+        <button class="play" aria-label="Play or pause">&#10074;&#10074;</button>
+        <input class="scrub" type="range" min="0" max="1000" value="0" aria-label="Time">
+        <span class="clock">0:00</span>
+        <select class="speed" aria-label="Playback speed"><option value="1">1&times;</option><option value="2" selected>2&times;</option><option value="4">4&times;</option></select>
+      </div>
+    </div>
+    <aside class="panel">
+      <h4>Running count <small>(vehicles)</small></h4>
+      <table class="tmc">
+        <thead><tr><th></th><th>Left</th><th>Through</th><th>Right</th><th>Total</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <h4>Latest</h4>
+      <ul class="log"></ul>
+      <p class="note">Replay of 2 minutes of the 29.97-fps trajectory run (10-Hz smoothed tracks). The reported counts come from a separate counting run that checks the gates in every frame. Over the full recordings, counts were within 4.7% (spring) and 7.6% (winter) of manual counts, volume-weighted.</p>
+    </aside>
+  </div>
+</section>
+
+<section id="conflict" class="demo wrap">
+  <div class="demo-head">
+    <h2><span class="step">B</span> Flagging a conflict with two-dimensional time-to-collision</h2>
+    <p>At every 0.1-s step, each vehicle pair is projected forward at constant velocity. TTC<sub>2D</sub> is the time until the two vehicle footprints would first touch. Below 1.5 s the pair is flagged, typed by conflict type and labeled with the two movements.</p>
+  </div>
+  <div class="demo-body">
+    <div class="stage" data-demo="conflict">
+      <canvas></canvas>
+      <div class="controls">
+        <button class="play" aria-label="Play or pause">&#10074;&#10074;</button>
+        <input class="scrub" type="range" min="0" max="1000" value="0" aria-label="Time">
+        <span class="clock">0.0 s</span>
+        <select class="speed" aria-label="Playback speed"><option value="0.5" selected>0.5&times;</option><option value="1">1&times;</option><option value="2">2&times;</option></select>
+      </div>
+    </div>
+    <aside class="panel">
+      <div class="flag" hidden>
+        <strong>FLAG</strong>
+        <span class="flag-text"></span>
+      </div>
+      <h4>TTC<sub>2D</sub> of the highlighted pair</h4>
+      <canvas class="chart"></canvas>
+      <dl class="readout">
+        <dt>TTC<sub>2D</sub></dt><dd class="ro-ttc">&ndash;</dd>
+        <dt>DRAC</dt><dd class="ro-drac">&ndash;</dd>
+        <dt>Movements</dt><dd class="ro-mv">&ndash;</dd>
+      </dl>
+      <p class="note">Solid boxes are the observed positions; outlined boxes are where the constant-velocity model places the two vehicles at the predicted contact. In the blinded review, at least one reviewer rated this interaction a near miss. Reviewer agreement over all reviewed clips was low (Cohen's &kappa; = 0.10), so a flag marks a clip worth reviewing, not a confirmed conflict.</p>
+    </aside>
+  </div>
+</section>
+
+<section id="queue" class="demo wrap">
+  <div class="demo-head">
+    <h2><span class="step">C</span> Lane queues with the Look-Ahead estimator</h2>
+    <p>At green onset, vehicles that have been stopped for the previous 1.5 s are marked. Look-Ahead follows each one for up to 30 s and assigns it to the lane in which it crosses the stop-bar gate. A short stop-bar zone, by contrast, sees only the vehicles already inside it.</p>
+  </div>
+  <div class="demo-body">
+    <div class="stage" data-demo="queue">
+      <canvas></canvas>
+      <div class="controls">
+        <button class="play" aria-label="Play or pause">&#10074;&#10074;</button>
+        <input class="scrub" type="range" min="0" max="1000" value="0" aria-label="Time">
+        <span class="clock">0.0 s</span>
+        <select class="speed" aria-label="Playback speed"><option value="1" selected>1&times;</option><option value="2">2&times;</option><option value="4">4&times;</option></select>
+      </div>
+    </div>
+    <aside class="panel">
+      <p class="phase">Red signal</p>
+      <h4>Queue at green onset <small>(vehicles per lane)</small></h4>
+      <div class="bars"></div>
+      <div class="legend">
+        <span><i class="sw la"></i>Look-Ahead</span>
+        <span><i class="sw sz"></i>Short stop-bar zone</span>
+        <span><i class="sw gt"></i>Manual count</span>
+      </div>
+      <p class="note">Numbered vehicles were stopped at green onset; a dashed ring marks those already inside the short zone. A vehicle takes its lane color when it crosses the stop-bar gate.</p>
+      <p class="note">Southbound approach, green onset at 19:13 of the spring recording. Over 140 manual lane counts, Look-Ahead's mean absolute error was 0.31&ndash;0.33 vehicles per lane at 5&ndash;30 fps tracking, against 1.32 for the short zone; 96% of its lane estimates were within one vehicle.</p>
+    </aside>
+  </div>
+</section>
+
+<section id="results" class="wrap results">
+  <h2>Results at a glance</h2>
+  <div class="stats">
+    <div><b>4.7% / 7.6%</b><span>turning-count error, spring / winter (volume-weighted absolute percentage error)</span></div>
+    <div><b>0.31&ndash;0.33</b><span>Look-Ahead mean absolute error, vehicles per lane (140 manual lane counts)</span></div>
+    <div><b>221 of 257</b><span>spring episodes with TTC<sub>2D</sub> &lt; 3 s outside the central conflict polygon (218 of 231 in winter)</span></div>
+    <div><b>2 to 26</b><span>of 133 episodes below 1.5 s rated near misses by both / at least one of two blinded reviewers</span></div>
+  </div>
+  <p class="fine">Study site: Genesee Street and Oriskany Street West (NYS Route 5S), Utica, New York, recorded in cooperation with NYSDOT Region 2. Spring recording 20.0 min (May 17, 2026); winter recording 13.0 min (February 3, 2026). The background image is the per-pixel median of 119 drift-corrected frames, so moving vehicles drop out; parked vehicles remain. Data and code are available from the corresponding author on request.</p>
+</section>
+
+</main>
+
+<footer class="wrap foot">
+  <p>Contact: Yiqiao Li, The City College of New York.</p>
+</footer>
+
+<script src="assets/demo_data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
