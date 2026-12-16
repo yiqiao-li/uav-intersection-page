@@ -1,4 +1,5 @@
-/* Animations for the project page. Data: window.DEMO (assets/demo_data.js), anchor-frame pixels at half resolution. */
+/* Animations for the project page. Data: window.DEMO (assets/demo_data.js) and window.SIGNAL (assets/signal_data.js),
+   anchor-frame pixels at half resolution. */
 (function () {
   "use strict";
   const D = window.DEMO;
@@ -588,8 +589,124 @@
     return stage;
   }
 
+
+  // ---------- D. signal timing and drone-to-sim (window.SIGNAL, assets/signal_data.js) ----------
+  function setupSignal() {
+    const G = window.SIGNAL, root = document.querySelector('[data-demo="signal"]');
+    if (!G || !root) return null;
+    const panel = root.parentElement.querySelector(".panel");
+    const chart = panel.querySelector(".timeline"), tl = chart.getContext("2d");
+    const btns = panel.querySelectorAll(".mode button"), ghostBox = panel.querySelector(".ghost");
+    const LAMP = { G: "#2fbf5b", g: "#2fbf5b", y: "#f5b700", r: "#e5383b", s: "#e5383b" };
+    const LABEL = { replay: "Sim · observed signal", optimized: "Sim · optimized plan" };
+    let mode = "replay";
+    btns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        mode = b.dataset.mode;
+        btns.forEach((x) => x.classList.toggle("on", x === b));
+        ghostBox.disabled = mode !== "replay";
+        panel.querySelector(".ro-loss").textContent = G.modes[mode].time_loss_s.toFixed(1) + " s/veh";
+        panel.querySelector(".ro-cycle").textContent = mode === "replay" ? G.modes[mode].cycle_s.toFixed(1) + " s (actuated, mean)" : G.modes[mode].cycle_s.toFixed(0) + " s (fixed)";
+        stage.render();
+      });
+    });
+    ghostBox.addEventListener("change", () => stage.render());
+
+    function stateAt(g, t) {
+      const str = G.modes[mode].signal[g];
+      return str[Math.max(0, Math.min(str.length - 1, Math.round(t * G.hz)))];
+    }
+    function drawTimeline(t) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2), W = chart.clientWidth, rowH = 17, top = 4;
+      const H = top + G.groups.length * rowH + 22;
+      chart.style.height = H + "px";
+      chart.width = W * dpr; chart.height = H * dpr;
+      tl.setTransform(dpr, 0, 0, dpr, 0, 0);
+      tl.clearRect(0, 0, W, H);
+      const l = 46, r = 8, X = (x) => l + (x / G.dur) * (W - l - r);
+      tl.font = "11px system-ui, sans-serif";
+      tl.textBaseline = "middle";
+      G.groups.forEach(function (g, i) {
+        const str = G.modes[mode].signal[g], y = top + i * rowH;
+        tl.fillStyle = "#5b6b7d";
+        tl.fillText(g.replace("_", " "), 0, y + rowH / 2);
+        tl.fillStyle = "#eef1f5";
+        tl.fillRect(l, y + 3, W - l - r, rowH - 6);
+        let k = 0;
+        while (k < str.length) {
+          let j = k;
+          while (j < str.length && str[j] === str[k]) j++;
+          const c = str[k];
+          if (c !== "r" && c !== "s") {
+            tl.fillStyle = c === "y" ? "#f5b700" : c === "g" ? "#9ddcb0" : "#2fbf5b";
+            tl.fillRect(X(k / G.hz), y + 3, Math.max(1, X(j / G.hz) - X(k / G.hz)), rowH - 6);
+          }
+          k = j;
+        }
+      });
+      const yb = top + G.groups.length * rowH;
+      tl.fillStyle = "#5b6b7d";
+      [0, 30, 60, 90, 120].forEach(function (x) { tl.fillText(fmtClock(G.t0 + x), X(x) - 12, yb + 11); });
+      tl.strokeStyle = "#13253a"; tl.lineWidth = 2;
+      tl.beginPath(); tl.moveTo(X(t), 0); tl.lineTo(X(t), yb); tl.stroke();
+    }
+
+    const stage = new Stage(root, {
+      view: { x: 150, y: 0, w: 1200, h: 960 },
+      dur: G.dur,
+      clock: (t) => fmtClock(G.t0 + t),
+      draw: function (s, t) {
+        const c = s.ctx, M = G.modes[mode];
+        let stopped = 0;
+        if (mode === "replay" && ghostBox.checked) {
+          G.drone.forEach(function (tr) {
+            const p = at(tr, t, G.hz);
+            if (!p) return;
+            c.setLineDash([4 * s.css, 3 * s.css]);
+            s.box(p.x, p.y, p.a, tr.L, tr.W, null, "rgba(255,255,255,0.95)", 1.4);
+            c.setLineDash([]);
+          });
+        }
+        M.tracks.forEach(function (tr) {
+          const p = at(tr, t, G.hz);
+          if (!p) return;
+          const q = at(tr, Math.max(0, t - 0.5), G.hz);
+          if (q && Math.hypot(p.x - q.x, p.y - q.y) < 0.5 * 11.6 * 0.5) stopped++;
+          s.box(p.x, p.y, p.a, tr.L, tr.W, tr.mv ? APPROACH_COLOR[tr.mv.slice(0, 2)] + "dd" : UNKNOWN, "rgba(0,0,0,0.6)", 1);
+        });
+        // signal lamps at each approach
+        Object.keys(G.lamps).forEach(function (g) {
+          const st = stateAt(g, t), p = G.lamps[g], R = 7 * s.css;
+          c.beginPath(); c.arc(s.sx(p[0]), s.sy(p[1]), R + 2 * s.css, 0, 2 * Math.PI);
+          c.fillStyle = "rgba(13,20,28,0.9)"; c.fill();
+          c.beginPath(); c.arc(s.sx(p[0]), s.sy(p[1]), R, 0, 2 * Math.PI);
+          if (st === "g") { c.strokeStyle = LAMP.g; c.lineWidth = 2.5 * s.css; c.stroke(); }
+          else { c.fillStyle = LAMP[st]; c.fill(); }
+          c.fillStyle = st === "g" ? "#bff0cc" : "#111";
+          c.font = "700 " + 8 * s.css + "px system-ui, sans-serif";
+          c.textAlign = "center"; c.textBaseline = "middle";
+          c.fillText(g.endsWith("_L") ? "L" : "T", s.sx(p[0]), s.sy(p[1]) + 0.5 * s.css);
+          c.textAlign = "left";
+        });
+        s.hud(LABEL[mode] + " · " + stopped + " stopped");
+        drawTimeline(t);
+      },
+    });
+    const st = G.stats;
+    panel.querySelector(".sig-note").innerHTML =
+      "Inferred green onsets matched " + st.onsets_matched + " of " + st.onsets_total + " manually recorded onsets within 10 s (median error " +
+      st.onset_median_err_s.toFixed(1) + " s). With the inferred signal replayed, " + st.same_green_pct + "% of the " + st.n_vehicles +
+      " simulated vehicles cross their stop line in the same green as in the video (mean timing error " + st.stopline_mae_s.toFixed(1) +
+      " s). Filled boxes are simulated vehicles; dashed outlines are the drone's positions for the same vehicles. Pale green: left turn on a permissive green. " +
+      "Time loss is SUMO's mean over the whole flight (3 seeds); the optimized plan was tuned on the same 20 minutes of demand.";
+    btns[0].click();
+    return stage;
+  }
+
   function start() {
     stages.push(setupCounting(), setupConflict(), setupQueue());
+    const sig = setupSignal();
+    if (sig) stages.push(sig);
     stages.forEach((s) => s.render());
     requestAnimationFrame(loop);
   }

@@ -130,3 +130,11 @@ sub, sup { line-height: 0; }
 @media (max-width: 560px) {
   .contrib, .stats { grid-template-columns: 1fr; }
 }
+
+.kicker-sm { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #8a5a00; margin: 0 0 4px; }
+.mode { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+.mode button { border: 0; background: #fff; padding: 6px 12px; font: 600 13px system-ui, sans-serif; color: var(--muted); cursor: pointer; }
+.mode button + button { border-left: 1px solid var(--line); }
+.mode button.on { background: #13253a; color: #fff; }
+.ghostlbl { display: block; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+.timeline { width: 100%; display: block; }

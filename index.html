@@ -20,6 +20,7 @@
       <a href="#counting">Turning counts</a>
       <a href="#conflict">Conflict flag</a>
       <a href="#queue">Lane queues</a>
+      <a href="#signal">Signal &amp; simulation</a>
       <a href="#results">Results</a>
     </nav>
   </div>
@@ -135,6 +136,38 @@
   </div>
 </section>
 
+<section id="signal" class="demo wrap">
+  <div class="demo-head">
+    <p class="kicker-sm">Ongoing work &middot; not part of the manuscript</p>
+    <h2><span class="step">D</span> From drone tracks to signal timing and a calibrated simulation</h2>
+    <p>The signal heads are not visible from the drone, so the signal state is read from the vehicles themselves: a group's green begins when its first stopped vehicle moves off. The flight's vehicles are then replayed in SUMO, each one entered where and when the drone first saw it, under the inferred signal. The same vehicles can be run again under a different timing plan.</p>
+  </div>
+  <div class="demo-body">
+    <div class="stage" data-demo="signal">
+      <canvas></canvas>
+      <div class="controls">
+        <button class="play" aria-label="Play or pause">&#10074;&#10074;</button>
+        <input class="scrub" type="range" min="0" max="1000" value="0" aria-label="Time">
+        <span class="clock">0:00</span>
+        <select class="speed" aria-label="Playback speed"><option value="1">1&times;</option><option value="2" selected>2&times;</option><option value="4">4&times;</option></select>
+      </div>
+    </div>
+    <aside class="panel">
+      <div class="mode" role="group" aria-label="Signal plan">
+        <button data-mode="replay" class="on">Observed signal</button><button data-mode="optimized">Optimized plan</button>
+      </div>
+      <label class="ghostlbl"><input type="checkbox" class="ghost" checked> Show drone positions (dashed)</label>
+      <h4>Signal state by group</h4>
+      <canvas class="timeline"></canvas>
+      <dl class="readout">
+        <dt>Cycle</dt><dd class="ro-cycle">&ndash;</dd>
+        <dt>Time loss, all 20 min</dt><dd class="ro-loss">&ndash;</dd>
+      </dl>
+      <p class="note sig-note"></p>
+    </aside>
+  </div>
+</section>
+
 <section id="results" class="wrap results">
   <h2>Results at a glance</h2>
   <div class="stats">
@@ -153,6 +186,7 @@
 </footer>
 
 <script src="assets/demo_data.js"></script>
+<script src="assets/signal_data.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>
